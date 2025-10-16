@@ -1,0 +1,170 @@
+-----
+
+\<context\>
+
+# Overview
+
+The `sparfenyuk/mcp-telegram` project introduced a powerful concept: bridging the Telegram API with AI assistants via the Model Context Protocol (MCP). This allows users to leverage large language models, like Claude, to read, search, and understand their personal Telegram data. However, the original project is a proof-of-concept with a limited, read-only feature set and a setup process that is challenging for non-developers.
+
+**tmpc (Telegram MCP)** aims to solve this by becoming the definitive, feature-rich, and user-friendly MCP server for Telegram. It's built for AI power users and curious professionals who want to safely connect their AI assistants to their Telegram account to automate tasks, summarize conversations, and retrieve information. `tmpc` will provide a secure, stable, and easy-to-install bridge, unlocking the full potential of having an AI assistant that can interact with your real-time communications.
+
+-----
+
+# Core Features
+
+`tmpc` will expand upon the original's foundation by implementing a full suite of read, write, and analytical capabilities.
+
+### 1\. Read & Retrieval Tools
+
+  * **Privacy oriented:** The config and overall system will only allow the AI to read or interact with the groups/channels or user chats that the user accepts in the config (it should be able to allow them all but should get some warning message.).
+  * **What it does:** Provides the AI with read-only access to a user's Telegram account, including dialogs (chats, groups, channels), messages, and contacts. This is the core functionality inherited from the original.
+  * **Why it's important:** It's the foundation for all other features. It allows the AI to answer questions like, "Summarize my unread messages from the 'Project Phoenix' group" or "Who is in my contact list named 'Alex'?"
+  * **How it works:** The `tmpc-server` exposes MCP tools like `ListDialogs`, `GetMessages`, and `ListContacts`. When an AI client calls these tools, the server uses the Telegram API to fetch the relevant data and returns it in a structured format.
+  * **LogBook mode:** The server exposes a LogBook functionality through MCP which automatically summarizes all the new messages in a chat or group or wherever and keeps an up-to-date summary of all the major things that the user missed (keeps track of latest message logged etc..).
+
+### 2\. Interactive & Write Tools
+
+  * **What it does:** Allows the AI to perform actions within Telegram on the user's behalf. This includes drafting and sending messages, marking chats as read, and managing dialogs.
+  * **Why it's important:** This transforms the AI from a passive observer into an active assistant. It enables commands like, "Tell my team I'm running 5 minutes late" or "Mark all my channel notifications as read."
+  * **How it works:** Implements new MCP tools such as `SendMessage`, `MarkDialogAsRead`, and `ArchiveDialog`. These tools call the corresponding "write" functions in the Telegram API, with clear logging and user consent.
+
+### 3\. Media & File Handling
+
+  * **What it does:** Enables the AI to download files, photos, and voice notes from Telegram, and eventually, to upload them.
+  * **Why it's important:** A significant portion of communication is non-text. This feature would allow a user to ask, "Find the last PDF invoice I received from Acme Corp and save it to my desktop."
+  * **How it works:** A tool like `DownloadMedia` will take a message ID as an argument. The server will download the associated file from Telegram into a secure, user-designated local directory and return the file path.
+
+-----
+
+# User Experience
+
+The user journey will be designed to be as seamless as possible, catering to both technical and non-technical users.
+
+### User Personas
+
+  * **The AI Power User (Advanced):** A developer or sysadmin who is comfortable with CLIs and JSON files. They use AI assistants like Claude Desktop daily. They value power, control, and extensibility. They are the primary audience of the original project.
+  * **The Curious Professional (Beginner):** A non-developer who uses AI for productivity. They are intrigued by the idea of connecting it to Telegram but are easily intimidated by complex setup processes. They need a guided, user-friendly experience.
+
+### Key User Flows
+
+1.  **Installation & Onboarding:** The user discovers `tmpc`. They run a single command to install it. A setup wizard in the terminal then guides them through getting their Telegram API keys, signing in, and automatically detecting and configuring their AI client (e.g., Claude Desktop).
+2.  **Core Interaction Loop:** The user prompts their AI assistant: "What did I miss in the \#general channel?" The AI, aware of `tmpc`'s capabilities, calls the `GetMessages` tool with `dialog_name: "#general"` and `unread: true`. The `tmpc-server`, running in the background, executes this, fetches the messages from Telegram, and returns the content. The AI then summarizes it for the user.
+
+### UI/UX Considerations
+
+  * **CLI as the "UI":** The command-line interface for setup and management is the primary user interface. It must be built with a modern framework (like Typer or Click) to provide clear commands, help menus, and friendly error messages.
+  * **Guided Setup:** The onboarding process must be an interactive wizard (`tmpc setup`) to eliminate the need for manual JSON file editing, which is a major pain point.
+  * **Headless Operation:** After setup, the server should run silently in the background with clear commands to check its status, view logs, or stop it.
+
+\</context\>
+
+-----
+
+\<PRD\>
+
+# Technical Architecture
+
+The system will be a self-hosted application composed of a command-line interface and a background server process.
+
+### System Components
+
+  * **`tmpc-cli`:** A Python-based command-line application built with `Typer`. It will be the single entry point for the user, handling installation, authentication (`sign-in`, `logout`), configuration (`setup`), and server lifecycle management (`start`, `stop`, `status`).
+  * **`tmpc-server`:** The core MCP server, built using an async Python framework. It listens for incoming JSON-RPC requests from MCP clients (like Claude Desktop), authenticates them, and passes them to the Tool Executor.
+  * **Telegram Client Wrapper:** A dedicated, async module that abstracts all interactions with the Telegram API (using the `Telethon` library). This component will manage the session file, handle API rate limits, and translate between Telegram objects and `tmpc` data structures.
+  * **Tool Executor:** The engine that parses incoming requests, matches them to available "Tool" classes (like `ListDialogs`), validates arguments, executes the tool's logic, and formats the response according to the MCP specification.
+
+### Data Models
+
+  * **Configuration:** A single `config.yml` file stored in a user's application directory (e.g., `~/.config/tmpc/config.yml`), containing API credentials and server settings.
+  * **Session:** A `tmpc.session` file generated by `Telethon` upon successful login, which maintains the authenticated Telegram session.
+  * **MCP Objects:** The system will primarily operate on data structures defined by the Model Context Protocol, such as `ToolArgs` for input and `TextContent` or `EmbeddedResource` for output.
+
+### APIs and Integrations
+
+  * **Primary Integration:** **Telegram API** (via the Telethon library).
+  * **Primary Protocol:** **Model Context Protocol** for communication with AI clients.
+  * **Client Configuration:** The CLI will need to be able to programmatically read and write to the `claude_desktop_config.json` file to automate the setup process.
+
+### Infrastructure Requirements
+
+  * **Local or Server Hosting:** The application is designed to be run by the user on their local machine (macOS, Windows, Linux) or a personal server.
+  * **Python Environment:** Requires Python 3.10+.
+  * **Deployment:** The primary distribution method will be via `pip` (using `uv`). A **Docker container** will be provided as the recommended method for easy, isolated deployment.
+
+-----
+
+# Development Roadmap
+
+The project will be built in iterative phases, with each phase delivering a functional and valuable piece of the final product. Timelines are excluded to focus purely on scope.
+
+### Phase 1: The Stable Foundation (MVP)
+
+This phase focuses on creating a robust, maintained version of the original with a superior user experience.
+
+  * **Project Scaffolding:** Fork the original codebase, rename all modules and references to `tmpc`, and update all dependencies to their latest secure versions.
+  * **CLI Implementation:** Build the full `tmpc-cli` using `Typer`, including commands for `sign-in`, `logout`, and server lifecycle (`start`, `stop`, `status`).
+  * **Core Read Tools:** Re-implement and harden the existing read-only tools: `ListDialogs` and `GetMessages`. Ensure they have robust error handling and comprehensive logging.
+  * **Containerization:** Create and publish a `Dockerfile` for easy, one-command deployment.
+  * **End Goal:** A user can install `tmpc` via Docker, sign in with the CLI, and successfully ask their AI to list their chats.
+
+### Phase 2: Interactive Capabilities
+
+This phase introduces the first "write" features, making the assistant truly interactive.
+
+  * **Contact Management:** Implement the `ListContacts` tool.
+  * **Status Management:** Implement the `MarkDialogAsRead` tool.
+  * **Core Write Feature:** Implement the `SendMessage` tool, including safeguards and confirmation steps.
+  * **End Goal:** A user can now ask their AI to send messages and manage their unread counts.
+
+### Phase 3: Advanced Functionality & Polish
+
+This phase makes `tmpc` a true power tool and simplifies the onboarding for new users.
+
+  * **Guided Setup Wizard:** Implement the `tmpc setup` command, which automates API key input and the configuration of the AI client's JSON file.
+  * **Media Handling:** Implement the `DownloadMedia` tool.
+  * **Initial Extensibility:** Refactor the tool-loading mechanism to prepare for a future plugin system.
+  * **End Goal:** The product is now significantly more powerful and vastly easier to set up than the original.
+
+-----
+
+# Logical Dependency Chain
+
+Development will proceed in a logical order to ensure a usable product is available as quickly as possible.
+
+1.  **CLI & Authentication First:** The absolute foundation is the `tmpc-cli` and a working `sign-in` command. Without a valid Telegram session, no other part of the system can function. This is the first and most critical dependency.
+2.  **Achieve Visibility (The "Front-End"):** The quickest path to a demonstrable "working" product is to implement the `ListDialogs` tool. As soon as the user can see a list of their own chats appear in their AI client, the entire request-response loop is validated.
+3.  **Build Upon Read-Access:** After `ListDialogs`, implement `GetMessages`. This completes the core "read" functionality and provides an MVP that is already useful for summarization.
+4.  **Introduce Safe "Write" Actions:** The next logical step is a low-risk write action. `MarkDialogAsRead` is perfect for this. It modifies state but is not destructive.
+5.  **Implement Core "Write" Action:** With the infrastructure for write actions proven, implement the key `SendMessage` tool.
+6.  **Expand Features Atomically:** All subsequent features (media, contacts, etc.) can be built as independent tools on top of this stable foundation.
+
+-----
+
+# Risks and Mitigations
+
+### Technical Challenges
+
+  * **Risk:** The Telegram API has strict rate limits and Terms of Service. A poorly behaved client could lead to a user's account being temporarily or permanently banned.
+  * **Mitigation:** The Telegram Client Wrapper must have built-in rate-limiting logic. All potentially sensitive actions will be clearly documented, and we will adhere strictly to Telegram's developer guidelines.
+  * **Risk:** Managing an async codebase can be complex and prone to subtle bugs.
+  * **Mitigation:** Adopt a test-driven development approach for critical components, especially the async tool executor and the Telegram client wrapper.
+
+### Figuring out the MVP
+
+  * **Risk:** Scope creep during Phase 1 could delay the initial release and prevent quick user feedback.
+  * **Mitigation:** The MVP is strictly defined: a stable, containerized version of the original's read-only features, but with the new, superior CLI. No new Telegram-facing features will be added until Phase 2. This ensures the first deliverable is focused on stability and user experience, not just features.
+
+### Resource Constraints
+
+  * **Risk:** As an open-source project, development may be slow or stall.
+  * **Mitigation:** Prioritize excellent **developer documentation** from day one. The "tool" architecture is inherently modular, making it easy for external contributors to add a new feature by creating a single file, without needing to understand the entire system. This lowers the barrier to entry for community contributions.
+
+-----
+
+# Appendix
+
+  * **MCP Specification:** [https://modelcontextprotocol.io](https://modelcontextprotocol.io)
+  * **Primary Telegram Library:** Telethon - [https://docs.telethon.dev/](https://docs.telethon.dev/)
+  * **CLI Framework:** Typer - [https://typer.tiangolo.com/](https://typer.tiangolo.com/)
+
+\</PRD\>
